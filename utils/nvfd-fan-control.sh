@@ -121,11 +121,16 @@ while true; do
     
     # A driver reset or a transient hiccup makes this fail; under `set -e` that
     # would kill the supervisor and strand every GPU in whatever mode it is in.
+    # Newer drivers (e.g. 620.x) report fractional degrees (e.g. 35.66), so
+    # accept decimals as well as integers instead of treating them as unavailable.
     if ! temp=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits --id="$i") \
-       || [[ ! "$temp" =~ ^[0-9]+$ ]]; then
+       || [[ ! "$temp" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
       echo "[WARN] GPU $i: temperature unavailable, skipping this poll" >&2
       continue
     fi
+    # The threshold comparisons below use bash integer arithmetic; drop the
+    # fractional part (sub-degree precision is irrelevant at 35/45°C).
+    temp=${temp%%.*}
 
     [[ "$VERBOSE" == "true" ]] && echo "[INFO] GPU $i ($gpu_name): ${temp}°C | Mode: $current_mode"
     
