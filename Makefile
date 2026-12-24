@@ -12,6 +12,10 @@ UNITDIR  = /etc/systemd/system
 # rather than an implicit declaration.
 CFLAGS  += -Iinclude -Werror=implicit-function-declaration
 
+# Without this the NULL check on a weak NVML symbol is decided at link time in
+# x86-64 builds that are not PIE.
+CFLAGS  += -fPIE
+
 # Link the driver's NVML by SONAME: libnvidia-ml.so.1 ships with every
 # driver, whereas the unversioned libnvidia-ml.so symlink only comes with
 # -dev packages or the CUDA toolkit. Some distributions keep it outside
@@ -47,18 +51,22 @@ $(BUILDDIR):
 check: $(OBJS) test
 	@echo "All source files compiled successfully."
 
-test: $(BUILDDIR)/test_speed $(BUILDDIR)/test_config_migrate
+test: $(BUILDDIR)/test_speed $(BUILDDIR)/test_config_migrate $(BUILDDIR)/test_spark
 	sh tests/test_makefile_nvml_detection.sh
 	sh tests/test_nvml_api_declarations.sh
 	sh tests/test_find_nvml.sh
 	./$(BUILDDIR)/test_speed
 	./$(BUILDDIR)/test_config_migrate
+	./$(BUILDDIR)/test_spark
 
 $(BUILDDIR)/test_speed: tests/test_speed.c src/speed.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
 $(BUILDDIR)/test_config_migrate: tests/test_config_migrate.c src/config.c src/speed.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) -include tests/test_paths.h -o $@ $^ -ljansson
+
+$(BUILDDIR)/test_spark: tests/test_spark.c src/spark.c src/fan.c src/gpu.c src/speed.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) -DSPARK_DEVICE='"spark_ec_fan"' -o $@ $^
 
 clean:
 	rm -rf $(BUILDDIR)

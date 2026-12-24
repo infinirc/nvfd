@@ -1,8 +1,13 @@
 #include <stdio.h>
+#include <string.h>
 #include "fan.h"
 #include "gpu.h"
+#include "spark.h"
 
 int fan_get_count(nvmlDevice_t device) {
+    if (spark_has_fans(device))
+        return SPARK_FAN_COUNT;
+
     unsigned int count = 0;
     nvmlReturn_t r = nvmlDeviceGetNumFans(device, &count);
     if (r != NVML_SUCCESS) {
@@ -13,11 +18,25 @@ int fan_get_count(nvmlDevice_t device) {
 }
 
 int fan_get_speed(nvmlDevice_t device, unsigned int fan) {
+    if (spark_has_fans(device))
+        return spark_get_speed();
+
     unsigned int speed = 0;
     nvmlReturn_t r = nvmlDeviceGetFanSpeed_v2(device, fan, &speed);
     if (r != NVML_SUCCESS)
         return -1;
     return (int)speed;
+}
+
+int fan_get_rpm(nvmlDevice_t device, unsigned int fan) {
+    if (spark_has_fans(device))
+        return spark_get_rpm(fan);
+
+    nvmlFanSpeedInfo_t info = { .version = nvmlFanSpeedInfo_v1, .fan = fan };
+    if (!nvmlDeviceGetFanSpeedRPM ||
+        nvmlDeviceGetFanSpeedRPM(device, &info) != NVML_SUCCESS)
+        return -1;
+    return (int)info.speed;
 }
 
 int fan_set_speed(nvmlDevice_t device, unsigned int fan, unsigned int speed) {
@@ -38,9 +57,16 @@ int fan_set_gpu_speed(unsigned int gpu_index, unsigned int speed) {
     if (gpu_get_handle(gpu_index, &device) != 0)
         return -1;
 
+    if (spark_has_fans(device))
+        return spark_set_speed((unsigned int)fan_speed_clamp(speed, NULL));
+
     int num_fans = fan_get_count(device);
     if (num_fans <= 0) {
         fprintf(stderr, "Error: No fans detected on GPU %u\n", gpu_index);
+        char name[NVML_DEVICE_NAME_BUFFER_SIZE];
+        if (gpu_get_name(device, name, sizeof(name)) == 0 && strstr(name, "GB10"))
+            fprintf(stderr, "The DGX Spark needs the spark_ec_fan kernel module, "
+                            "see the README\n");
         return -1;
     }
 
@@ -65,6 +91,9 @@ int fan_reset_to_auto(unsigned int gpu_index) {
     nvmlDevice_t device;
     if (gpu_get_handle(gpu_index, &device) != 0)
         return -1;
+
+    if (spark_has_fans(device))
+        return spark_reset_to_auto();
 
     int num_fans = fan_get_count(device);
     if (num_fans < 0) {

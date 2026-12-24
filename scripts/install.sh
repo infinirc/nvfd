@@ -122,6 +122,16 @@ fi
 echo "Installing..."
 make install
 
+# The DGX Spark needs a kernel module for fan control
+if [ "$(cat /sys/class/dmi/id/board_vendor 2>/dev/null)" = "NVIDIA" ] &&
+   [ "$(cat /sys/class/dmi/id/board_name 2>/dev/null)" = "P4242" ]; then
+    echo "DGX Spark detected, installing the fan module (in testing)..."
+    if ! "$SCRIPT_DIR/scripts/spark-module.sh" install; then
+        echo "Warning: the fan module is not loaded, so nvfd cannot control the fans yet."
+        echo "To try again: sudo scripts/spark-module.sh install"
+    fi
+fi
+
 # Remove old alias if present
 if grep -q 'alias igfc=' /etc/bash.bashrc 2>/dev/null; then
     sed -i '/alias igfc=/d' /etc/bash.bashrc

@@ -9,6 +9,7 @@
 #include "nvfd.h"
 #include "gpu.h"
 #include "fan.h"
+#include "spark.h"
 #include "curve.h"
 #include "config.h"
 #include "editor.h"
@@ -32,6 +33,7 @@ typedef struct {
     /* Per-GPU cached data */
     char     name[NVML_DEVICE_NAME_BUFFER_SIZE];
     int      temp;
+    int      soc_temp;     /* hottest part of a DGX Spark, -1 on other cards */
     int      utilization;
     unsigned long long mem_used;
     unsigned long long mem_total;
@@ -39,6 +41,7 @@ typedef struct {
     int      power_limit;  /* milliwatts */
     int      fan_count;
     int      fan_speed[MAX_FAN_COUNT];
+    int      fan_rpm[MAX_FAN_COUNT];   /* -1 if not reported */
     char     mode[16];     /* "auto", "manual", "curve" */
     int      manual_speed; /* config speed for manual mode */
 } GpuData;
@@ -98,6 +101,7 @@ static void dashboard_refresh_data(DashboardState *st) {
         if (gpu_get_handle(i, &device) != 0) {
             snprintf(g->name, sizeof(g->name), "GPU %u (error)", i);
             g->temp = -1;
+            g->soc_temp = -1;
             g->utilization = -1;
             g->mem_used = 0;
             g->mem_total = 0;
@@ -109,6 +113,7 @@ static void dashboard_refresh_data(DashboardState *st) {
 
         gpu_get_name(device, g->name, sizeof(g->name));
         g->temp = gpu_get_temperature(device);
+        g->soc_temp = spark_has_fans(device) ? gpu_get_fan_temperature(device) : -1;
         g->utilization = gpu_get_utilization(device);
         if (gpu_get_memory(device, &g->mem_used, &g->mem_total) != 0) {
             g->mem_used = 0;
@@ -122,8 +127,10 @@ static void dashboard_refresh_data(DashboardState *st) {
         if (g->fan_count > MAX_FAN_COUNT)
             g->fan_count = MAX_FAN_COUNT;
 
-        for (int f = 0; f < g->fan_count; f++)
+        for (int f = 0; f < g->fan_count; f++) {
             g->fan_speed[f] = fan_get_speed(device, (unsigned int)f);
+            g->fan_rpm[f] = fan_get_rpm(device, (unsigned int)f);
+        }
 
         /* Read mode from config */
         char gpu_key[20];
@@ -229,6 +236,7 @@ static int draw_gpu_section(const DashboardState *st, int row, unsigned int gpu_
     int col_label = 3;
     int col_val = 13;
     int col_bar = 22;
+    int col_rpm = col_bar + BAR_WIDTH + 3;
 
     /* GPU name with selection indicator */
     if (gpu_index == st->selected_gpu && st->gpu_count > 1) {
@@ -250,6 +258,11 @@ static int draw_gpu_section(const DashboardState *st, int row, unsigned int gpu_
     attroff(COLOR_PAIR(DC_VALUE) | A_BOLD);
     if (g->temp >= 0)
         draw_bar(row, col_bar, BAR_WIDTH, g->temp, DC_BAR_FILL);
+    if (g->soc_temp >= 0 && st->term_cols >= col_rpm + 9) {
+        attron(COLOR_PAIR(DC_VALUE) | A_BOLD);
+        mvprintw(row, col_rpm, "SoC %3d\xc2\xb0""C", g->soc_temp);
+        attroff(COLOR_PAIR(DC_VALUE) | A_BOLD);
+    }
     row++;
 
     /* GPU utilization */
@@ -302,6 +315,11 @@ static int draw_gpu_section(const DashboardState *st, int row, unsigned int gpu_
             mvprintw(row, col_val, "%3d%%", g->fan_speed[f]);
             attroff(COLOR_PAIR(DC_VALUE) | A_BOLD);
             draw_bar(row, col_bar, BAR_WIDTH, g->fan_speed[f], DC_BAR_FILL);
+        }
+        if (g->fan_rpm[f] >= 0 && st->term_cols >= col_rpm + 9) {
+            attron(COLOR_PAIR(DC_VALUE) | A_BOLD);
+            mvprintw(row, col_rpm, "%5d RPM", g->fan_rpm[f]);
+            attroff(COLOR_PAIR(DC_VALUE) | A_BOLD);
         }
         row++;
     }
@@ -494,12 +512,13 @@ static void draw_tab_bar(const DashboardState *st, int row) {
 }
 
 static void draw_gpu_with_curve(const DashboardState *st, int *row, unsigned int gpu_index) {
+    const GpuData *g = &st->gpus[gpu_index];
     *row = draw_gpu_section(st, *row, gpu_index);
-    if (strcmp(st->gpus[gpu_index].mode, "curve") == 0) {
+    if (strcmp(g->mode, "curve") == 0) {
         (*row)++;
         draw_separator(*row, st->term_cols);
         (*row)++;
-        draw_curve_info(*row, st->gpus[gpu_index].temp);
+        draw_curve_info(*row, g->soc_temp >= 0 ? g->soc_temp : g->temp);
         *row += 4;
     }
 }
@@ -573,7 +592,7 @@ static void apply_mode(unsigned int gpu_index, const char *mode, int speed) {
         /* apply immediately in TUI */
         nvmlDevice_t device;
         if (gpu_get_handle(gpu_index, &device) == 0) {
-            int temp = gpu_get_temperature(device);
+            int temp = gpu_get_fan_temperature(device);
             if (temp >= 0)
                 fan_set_gpu_speed(gpu_index, (unsigned int)curve_interpolate(temp, &curve));
         }
@@ -602,6 +621,10 @@ static void apply_curve_fans(const DashboardState *st) {
 
         nvmlDevice_t device;
         if (gpu_get_handle(i, &device) != 0)
+            continue;
+
+        /* Leave a DGX Spark to the daemon, which waits a bit before slowing down. */
+        if (spark_has_fans(device))
             continue;
 
         int temp = gpu_get_temperature(device);

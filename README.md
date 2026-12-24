@@ -20,6 +20,7 @@ NVFD is an open-source NVIDIA GPU fan control daemon for Linux. It uses the NVML
 - Systemd service with automatic fan reset on shutdown
 - Config and curve changes take effect within one 5-second poll — no reload step
 - Auto-elevates to root (no need to type sudo)
+- [DGX Spark](#dgx-spark-in-testing) support (in testing)
 
 ## TUI Dashboard
 
@@ -97,6 +98,30 @@ sudo make install-utils
 sudo systemctl daemon-reload
 sudo systemctl enable --now nvfd-fan-control.service
 ```
+
+## DGX Spark (in testing)
+
+Fan control on the DGX Spark needs a kernel module. `scripts/install.sh` installs it, and the commands stay the same.
+
+Tested with EC firmware 3.13.7 and kernel 7.0.0-1027-nvidia. The module does not load on other EC versions. If something does not work, please [open an issue](https://github.com/Infinirc/nvfd/issues).
+
+The fans only have five speeds, and nvfd uses the closest one:
+
+| Speed | RPM (approx.) |
+|-------|---------------|
+| 30% (stock at idle) | 2000 |
+| 40% | 2500 |
+| 54% | 3100 |
+| 75% | 3800 |
+| 100% | 4450 |
+
+- The fans can run faster than the stock curve, but not slower
+- The fans slow down by about 1% per second. In curve mode they start once the temperature has dropped by about 5 °C
+- `Temp` is the GPU temperature and `SoC` is the hottest spot on the chip. The curve uses `SoC`
+- The built-in `acpi_fan` sensor may occasionally read 0 RPM while nvfd controls the fans
+- `nvfd status` and the dashboard also show the fan RPM
+
+If the module is not loaded, check `sudo dmesg | grep spark_ec_fan`, or run `sudo scripts/spark-module.sh install` again.
 
 ## Uninstallation
 
@@ -397,3 +422,5 @@ If you encounter any problems, please [open an issue](https://github.com/Infinir
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.
+
+The kernel module in `kmod/` is GPL-2.0 — see [kmod/COPYING](kmod/COPYING). The EC protocol comes from [spark_chill](https://github.com/darshwizard/spark_chill).

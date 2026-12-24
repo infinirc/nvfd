@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "gpu.h"
+#include "spark.h"
 
 int gpu_init(void) {
     nvmlReturn_t r = nvmlInit();
@@ -49,6 +50,16 @@ int gpu_get_temperature(nvmlDevice_t device) {
     return -1;
 }
 
+int gpu_get_fan_temperature(nvmlDevice_t device) {
+    int temp = gpu_get_temperature(device);
+    if (spark_has_fans(device)) {
+        int soc = spark_get_temperature();
+        if (soc > temp)
+            temp = soc;
+    }
+    return temp;
+}
+
 /* Trip a few degrees before the hardware starts throttling itself, so the fans
  * are already at full speed by the time performance would be affected. */
 #define FAILSAFE_MARGIN_C 3
@@ -61,7 +72,9 @@ int gpu_get_failsafe_temperature(nvmlDevice_t device) {
         NVML_TEMPERATURE_THRESHOLD_SLOWDOWN,
         NVML_TEMPERATURE_THRESHOLD_SHUTDOWN
     };
-    for (size_t i = 0; i < sizeof(order) / sizeof(order[0]); i++) {
+    /* GPU_MAX is above SHUTDOWN on the GB10, so skip it there. */
+    size_t first = spark_has_fans(device) ? 1 : 0;
+    for (size_t i = first; i < sizeof(order) / sizeof(order[0]); i++) {
         unsigned int limit;
         if (nvmlDeviceGetTemperatureThreshold(device, order[i], &limit) != NVML_SUCCESS)
             continue;

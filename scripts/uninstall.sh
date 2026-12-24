@@ -36,6 +36,12 @@ if systemctl is-enabled --quiet nvfd.service 2>/dev/null; then
 fi
 rm -f /etc/systemd/system/nvfd.service
 
+# Remove the DGX Spark module if present
+if compgen -G '/usr/src/spark-ec-fan-*' >/dev/null; then
+    echo "Removing the fan module..."
+    "$(dirname "$0")/spark-module.sh" remove
+fi
+
 # Also clean up old services if present
 for svc in igfc.service infinirc-gpu-fan-control.service; do
     if systemctl is-active --quiet "$svc" 2>/dev/null; then

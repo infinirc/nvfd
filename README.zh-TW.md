@@ -20,6 +20,7 @@ NVFD 是一款開源的 Linux NVIDIA GPU 風扇控制守護程式。透過 NVML 
 - Systemd 服務，關機時自動重設風扇
 - 設定與風扇曲線變更會在下一個輪詢週期（5 秒）內自動生效，無需重新載入
 - 自動提權為 root（無需手動輸入 sudo）
+- 支援 [DGX Spark](#dgx-spark測試中)（測試中）
 
 ## TUI 儀表板
 
@@ -97,6 +98,30 @@ sudo make install-utils
 sudo systemctl daemon-reload
 sudo systemctl enable --now nvfd-fan-control.service
 ```
+
+## DGX Spark（測試中）
+
+DGX Spark 的風扇控制需要一個核心模組，`scripts/install.sh` 會自動安裝，指令用法不變。
+
+測試環境：EC 韌體 3.13.7、核心 7.0.0-1027-nvidia。EC 版本不同時模組不會載入。有問題請[開 Issue](https://github.com/Infinirc/nvfd/issues)。
+
+風扇只有五段轉速，nvfd 會用最接近設定值的那一段：
+
+| 轉速 | RPM（約） |
+|------|-----------|
+| 30%（原廠待機轉速） | 2000 |
+| 40% | 2500 |
+| 54% | 3100 |
+| 75% | 3800 |
+| 100% | 4450 |
+
+- 風扇可以比原廠曲線快，不能更慢
+- 減速每秒大約降 1%，曲線模式要等溫度降了約 5 °C 才會開始降
+- `Temp` 是 GPU 溫度，`SoC` 是晶片最熱處的溫度，曲線看的是 `SoC`
+- nvfd 控制風扇時，內建的 `acpi_fan` 感測器偶爾會讀到 0 RPM
+- `nvfd status` 和儀表板也會顯示風扇 RPM
+
+模組沒有載入時，可以看 `sudo dmesg | grep spark_ec_fan`，或重新執行 `sudo scripts/spark-module.sh install`。
 
 ## 解除安裝
 
@@ -386,3 +411,5 @@ NVFD 會自動遷移舊版設定：
 ## 授權條款
 
 MIT License — 詳見 [LICENSE](LICENSE)。
+
+`kmod/` 的核心模組為 GPL-2.0 — 詳見 [kmod/COPYING](kmod/COPYING)。EC 協定參考自 [spark_chill](https://github.com/darshwizard/spark_chill)。

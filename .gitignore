@@ -2,6 +2,12 @@
 build/
 *.o
 *.d
+kmod/*.ko
+kmod/*.mod
+kmod/*.mod.c
+kmod/.*.cmd
+kmod/modules.order
+kmod/Module.symvers
 
 # Editor files
 *.swp

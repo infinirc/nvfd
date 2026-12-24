@@ -32,6 +32,19 @@ jobs:
           make NVML_LIBDIR=build/stub
           test -x build/nvfd
 
+  spark-module:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kernel headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential linux-headers-nvidia-hwe-24.04
+
+      - name: Build the DGX Spark module
+        run: make -C kmod KDIR="$(ls -d /usr/src/linux-headers-*-nvidia)" W=1 KCFLAGS=-Werror
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
