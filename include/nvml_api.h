@@ -10,7 +10,7 @@
  * from CUDA 12.x; they are part of the ABI and do not change.
  *
  * Minimum driver: R520, the first branch whose libnvidia-ml.so.1 exports
- * every symbol below. nvmlDeviceSetFanSpeed_v2 / SetDefaultFanSpeed_v2
+ * every non-weak symbol below. nvmlDeviceSetFanSpeed_v2 / SetDefaultFanSpeed_v2
  * appeared in R515; nvmlDeviceSetFanControlPolicy in 520.61.05 (backported
  * to 515.105.01). Per `nm -D` on the NVIDIA rhel8 repo builds of 515.43.04,
  * 515.105.01 and 520.61.05.
@@ -65,6 +65,13 @@ typedef struct nvmlMemory_st {
     unsigned long long used;
 } nvmlMemory_t;
 
+typedef struct nvmlFanSpeedInfo_st {
+    unsigned int version;
+    unsigned int fan;
+    unsigned int speed;
+} nvmlFanSpeedInfo_t;
+#define nvmlFanSpeedInfo_v1 ((unsigned int)sizeof(nvmlFanSpeedInfo_t) | (1U << 24))
+
 #define NVML_DEVICE_NAME_BUFFER_SIZE 64
 
 nvmlReturn_t nvmlInit_v2(void);
@@ -95,6 +102,10 @@ nvmlReturn_t nvmlDeviceSetFanSpeed_v2(nvmlDevice_t device, unsigned int fan,
 nvmlReturn_t nvmlDeviceSetDefaultFanSpeed_v2(nvmlDevice_t device, unsigned int fan);
 nvmlReturn_t nvmlDeviceSetFanControlPolicy(nvmlDevice_t device, unsigned int fan,
                                            nvmlFanControlPolicy_t policy);
+
+/* Missing from older drivers, so weak. Check for NULL before calling. */
+nvmlReturn_t nvmlDeviceGetFanSpeedRPM(nvmlDevice_t device, nvmlFanSpeedInfo_t *fanSpeed)
+    __attribute__((weak));
 
 /* nvml.h maps the unversioned names onto the current ABI the same way. */
 #define nvmlInit                   nvmlInit_v2

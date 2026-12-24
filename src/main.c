@@ -17,6 +17,7 @@
 #include "editor.h"
 #include "dashboard.h"
 #include "notify.h"
+#include "spark.h"
 #include "speed.h"
 
 #define POLL_INTERVAL_SEC 5
@@ -220,7 +221,7 @@ static void daemon_loop(void) {
                 daemon_dief("GPU %u: failed to get device handle", i);
             /* Read once per poll: curve mode needs it, and the failsafe needs it
              * for every mode, manual included. */
-            int temp = gpu_get_temperature(device);
+            int temp = gpu_get_fan_temperature(device);
 
             int fan_speed;
             if (strcmp(mode, "manual") == 0) {
@@ -256,6 +257,9 @@ static void daemon_loop(void) {
                 if (temp < 0)
                     daemon_dief("GPU %u: failed to read temperature", i);
                 fan_speed = curve_interpolate(temp, &curve);
+                if (spark_has_fans(device))
+                    fan_speed = spark_steady_speed(fan_speed,
+                        curve_interpolate(temp + SPARK_CURVE_MARGIN, &curve));
             } else {
                 daemon_dief("GPU %u: unknown mode \"%s\" in %s", i, mode, NVFD_CONFIG_FILE);
             }

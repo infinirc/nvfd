@@ -4,6 +4,7 @@
 #include "display.h"
 #include "gpu.h"
 #include "fan.h"
+#include "spark.h"
 #include "curve.h"
 #include "config.h"
 
@@ -88,11 +89,17 @@ int display_status(void) {
             printf("  Mode: Auto (driver-controlled)\n");
         }
 
-        printf("  Temperature: %d°C\n", temp);
+        if (spark_has_fans(device))
+            printf("  Temperature: %d°C (SoC %d°C)\n", temp, gpu_get_fan_temperature(device));
+        else
+            printf("  Temperature: %d°C\n", temp);
 
         for (int f = 0; f < num_fans; f++) {
             int spd = fan_get_speed(device, (unsigned int)f);
-            if (spd >= 0)
+            int rpm = fan_get_rpm(device, (unsigned int)f);
+            if (spd >= 0 && rpm >= 0)
+                printf("  Fan %d: %d%% (%d RPM)\n", f, spd, rpm);
+            else if (spd >= 0)
                 printf("  Fan %d: %d%%\n", f, spd);
         }
         printf("\n");

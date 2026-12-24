@@ -287,7 +287,7 @@ int curve_apply_to_gpu(unsigned int gpu_index) {
     if (gpu_get_handle(gpu_index, &device) != 0)
         return -1;
 
-    int temp = gpu_get_temperature(device);
+    int temp = gpu_get_fan_temperature(device);
     if (temp < 0) {
         fprintf(stderr, "GPU %u: failed to read temperature\n", gpu_index);
         return -1;

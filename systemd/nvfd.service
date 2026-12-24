@@ -31,6 +31,8 @@ ExecStopPost=-/usr/local/bin/nvfd reset-fans
 ProtectHome=yes
 ProtectSystem=strict
 ReadWritePaths=/etc/nvfd
+# DGX Spark fan control
+ReadWritePaths=-/sys/devices/platform/spark_ec_fan
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes
